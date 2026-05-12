@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+    <h2>Screen2：留言板</h2>
+    <p style="color:#2e7d32; font-weight: bold;">登入帳號：<span id="userDisplay">...</span></p>
+    
+    <textarea id="messageInput" rows="5" placeholder="輸入你想分享的內容..."></textarea>
+    
+    <div style="margin-top: 10px;">
+        <button id="sendBtn">送出留言</button>
+        <button class="secondary" onclick="location.href='/settings'" style="background-color: #555;">個人設定</button>
+        <button class="secondary" onclick="logout()">登出</button>
+    </div>
+</div>
+
+<div class="card">
+    <h2>即時留言列表</h2>
+    <div id="msgList"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const firebaseConfig = { databaseURL: "https://chat-app-881c8-default-rtdb.firebaseio.com/" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // 取得登入狀態
+    const loggedInUser = localStorage.getItem('chat_user_id');
+    if (!loggedInUser) {
+        window.location.replace('/');
+    } else {
+        document.getElementById('userDisplay').innerText = loggedInUser;
+    }
+
+    // 送出留言
+    document.getElementById('sendBtn').onclick = () => {
+        const text = document.getElementById('messageInput').value;
+        if(!text) return;
+        db.ref('messages').push({
+            author: loggedInUser,
+            content: text,
+            likes: 0,
+            timestamp: Date.now()
+        });
+        document.getElementById('messageInput').value = '';
+    };
+
+    // 登出功能
+    function logout() {
+        localStorage.removeItem('chat_user_id');
+        window.location.replace('/');
+    }
+
+    // 點讚功能
+    function likeMessage(msgId) {
+        const msgRef = db.ref('messages/' + msgId + '/likes');
+        msgRef.transaction((currentLikes) => {
+            return (currentLikes || 0) + 1;
+        });
+    }
+
+    // 即時渲染留言
+    db.ref('messages').on('value', (snapshot) => {
+        const msgList = document.getElementById('msgList');
+        msgList.innerHTML = '';
+        snapshot.forEach((child) => {
+            const data = child.val();
+            const msgId = child.key;
+            
+            msgList.insertAdjacentHTML('afterbegin', `
+                <div style="background:#2c2c2c; padding:15px; border-radius:15px; margin-bottom:15px; border: 1px solid #333;">
+                    <strong style="display:block; margin-bottom:5px; font-size:1.1em;">${data.content}</strong>
+                    <div style="font-size:0.8em; color:#888;">作者：${data.author}</div>
+                    <div style="font-size:0.9em; color:#c18e4a; margin-top:5px;">按讚數：${data.likes || 0}</div>
+                    
+                    <button onclick="likeMessage('${msgId}')" style="margin-top:10px; padding:5px 15px; background:#c18e4a; font-size:0.8em; border-radius: 10px;">
+                        👍 讚
+                    </button>
+                </div>
+            `);
+        });
+    });
+</script>
+{% endblock %}
